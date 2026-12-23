@@ -54,7 +54,7 @@ class AuthApiIT {
 	private JwtEncoder jwtEncoder;
 
 	@Autowired
-	private LoginAttemptLimiter limiter;
+	private AttemptLimiter limiter;
 
 	private final String email = UUID.randomUUID() + "@example.com";
 
@@ -152,7 +152,7 @@ class AuthApiIT {
 	@Test
 	void limitsLoginAttempts() {
 		register("Ana", email);
-		for (int i = 0; i < LoginAttemptLimiter.MAX_PER_EMAIL; i++) {
+		for (int i = 0; i < AttemptLimiter.MAX_PER_EMAIL; i++) {
 			assertThat(login(email, "senha-errada")).hasStatus(401);
 		}
 
@@ -160,6 +160,22 @@ class AuthApiIT {
 
 		assertProblem(blocked, 429, "Muitas tentativas");
 		assertThat(Integer.parseInt(blocked.getResponse().getHeader("Retry-After"))).isBetween(1, 900);
+	}
+
+	@Test
+	void limitsRegistrations() {
+		for (int i = 0; i < AttemptLimiter.MAX_REGISTRATIONS_PER_IP; i++) {
+			assertThat(register("Ana", i + email)).hasStatus(201);
+		}
+
+		assertProblem(register("Ana", email), 429, "Muitas tentativas");
+	}
+
+	@Test
+	void exposesHealthWithoutDetails() {
+		for (var uri : List.of("/actuator/health", "/actuator/health/liveness")) {
+			assertThat(mvc.get().uri(uri)).hasStatusOk().bodyJson().doesNotHavePath("$.components");
+		}
 	}
 
 	@Test

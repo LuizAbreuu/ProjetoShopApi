@@ -64,7 +64,7 @@ Retorna um produto no mesmo formato dos itens de `content`.
 
 | Endpoint | Corpo | Sucesso | Erros |
 | --- | --- | --- | --- |
-| `POST /api/auth/register` | `name`, `email`, `password` | 201 com a sessão | 400, 409 (e-mail já cadastrado) |
+| `POST /api/auth/register` | `name`, `email`, `password` | 201 com a sessão | 400, 409 (e-mail já cadastrado), 429 com `Retry-After` |
 | `POST /api/auth/login` | `email`, `password` | 200 com a sessão | 400, 401, 429 com `Retry-After` |
 | `POST /api/auth/refresh` | nenhum (usa o cookie) | 200 com a sessão | 401, 409 (renovação simultânea) |
 | `POST /api/auth/logout` | nenhum (usa o cookie) | 204 | nenhum |
@@ -84,8 +84,8 @@ O nome tem até 100 caracteres. A senha tem no mínimo 8 caracteres e no máximo
 - **Access token:** JWT de 15 minutos, enviado em `Authorization: Bearer`. O cliente deve guardá-lo só em memória. Depois do logout ele continua válido até expirar.
 - **Refresh token:** fica no cookie `refresh_token` (`HttpOnly`, `Secure`, `SameSite=Strict`, path `/api/auth`). O banco guarda só o hash. A sessão dura 30 dias a partir do login.
 - **Rotação:** cada renovação troca o token. Usar um token já trocado encerra a sessão. A exceção são os 10 segundos após a troca: o token anterior recebe 409, sem token novo e sem encerrar a sessão, porque pode ser outra aba renovando ao mesmo tempo. O cliente deve esperar um instante e tentar de novo.
-- **Limite de login:** em 15 minutos, 5 falhas por IP e e-mail e 30 por IP. A contagem fica em memória e vale para uma única instância.
-- **Proxy:** `X-Forwarded-For` é ignorado por padrão. Atrás de um proxy confiável, defina `FORWARD_HEADERS_STRATEGY=web-server`; sem isso, todos os clientes contam como um único IP no limite de login. Proxies com IP público também precisam constar em `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES`.
+- **Limites:** em 15 minutos, 5 falhas de login por IP e e-mail, 30 falhas por IP e 10 cadastros por IP. A contagem fica em memória e vale para uma única instância.
+- **IP do visitante:** `X-Forwarded-For` pode ser forjado, então só vale quando a requisição traz em `X-Origin-Secret` o valor de `ORIGIN_SECRET`, que o site publicado acrescenta. Nos demais casos, conta o IP da conexão.
 - **Origem:** não há CORS. O frontend deve acessar a API pela mesma origem, por proxy.
 
 O catálogo, o health, o Swagger e o webhook do Stripe são públicos; as demais rotas exigem login. Um access token inválido no cabeçalho recebe 401 mesmo em rotas públicas, exceto em `/api/auth`.
@@ -157,6 +157,18 @@ Os erros seguem o padrão Problem Details (RFC 9457), com `Content-Type: applica
   "detail": "Um ou mais parâmetros da requisição são inválidos.",
   "errors": [{ "name": "size", "message": "deve ser menor ou igual a 100" }]
 }
+```
+
+## Publicação
+
+O `render.yaml` descreve o serviço no Render, e o `Dockerfile` gera a imagem. Os dois consideram a instância gratuita, com 512 MB e pouca CPU:
+
+- **Início:** o build sobe a aplicação uma vez, sem banco, e grava as classes carregadas (CDS), para que ela inicie mais rápido.
+- **Memória:** heap, metaspace e cache de código têm limites fixos.
+- **Health check:** `/actuator/health/liveness` não consulta o banco, para que uma falha nele não reinicie a aplicação.
+
+```bash
+docker build -t luizshop-api .
 ```
 
 ## Testes

@@ -1,0 +1,36 @@
+# Blueprint do Render: descreve o serviço publicado. Os valores com "sync: false"
+# são pedidos no painel na criação e nunca ficam no repositório.
+services:
+  - type: web
+    name: luizshop-api
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    autoDeployTrigger: checksPass
+    # Não consulta o banco: uma falha nele não deve reiniciar a aplicação.
+    healthCheckPath: /actuator/health/liveness
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DB_URL
+        sync: false
+      - key: POSTGRES_USER
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: ORIGIN_SECRET
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: FORWARD_HEADERS_STRATEGY
+        value: web-server
+      # A instância gratuita tem pouca memória.
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: 5
+      - key: SERVER_TOMCAT_THREADS_MAX
+        value: 20

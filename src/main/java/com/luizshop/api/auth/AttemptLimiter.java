@@ -13,15 +13,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
- * Limita as tentativas de login por IP com e-mail e por IP, em janelas fixas. Fica em memória, então vale
- * para uma única instância da aplicação.
+ * Limita as tentativas de login, por IP com e-mail e por IP, e os cadastros por IP, em janelas fixas. Fica em
+ * memória, então vale para uma única instância da aplicação.
  */
 @Component
-class LoginAttemptLimiter {
+class AttemptLimiter {
 
 	static final int MAX_PER_EMAIL = 5;
 
 	static final int MAX_PER_IP = 30;
+
+	static final int MAX_REGISTRATIONS_PER_IP = 10;
 
 	static final int MAX_ENTRIES = 10_000;
 
@@ -44,7 +46,7 @@ class LoginAttemptLimiter {
 
 	private final Clock clock;
 
-	LoginAttemptLimiter(Clock clock) {
+	AttemptLimiter(Clock clock) {
 		this.clock = clock;
 	}
 
@@ -58,6 +60,17 @@ class LoginAttemptLimiter {
 		rejectIfExhausted(emailKey(ip, email), MAX_PER_EMAIL, now);
 		increment(ip, now);
 		increment(emailKey(ip, email), now);
+	}
+
+	/**
+	 * Conta também os cadastros recusados: a resposta revela se o e-mail já tem conta.
+	 */
+	synchronized void acquireRegistration(String ip) {
+		var now = clock.instant();
+		var key = "cadastro " + ip;
+		removeExpired(now);
+		rejectIfExhausted(key, MAX_REGISTRATIONS_PER_IP, now);
+		increment(key, now);
 	}
 
 	/**
@@ -91,7 +104,7 @@ class LoginAttemptLimiter {
 		if (attempts != null && attempts.count >= max) {
 			var seconds = Duration.between(now, attempts.resetsAt).plusMillis(999).toSeconds();
 			var exception = new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Muitas tentativas",
-					"Muitas tentativas de login. Aguarde antes de tentar novamente.");
+					"Muitas tentativas. Aguarde antes de tentar novamente.");
 			exception.getHeaders().set(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, seconds)));
 			throw exception;
 		}
