@@ -1,22 +1,24 @@
 # LuizShop API
 
-API REST do e-commerce LuizShop. Nesta etapa ela oferece o catálogo de produtos.
+API REST do e-commerce LuizShop. Nesta etapa ela oferece o catálogo de produtos e a autenticação de usuários.
 
-**Stack:** Java 21, Spring Boot 4.2, Spring Data JPA, PostgreSQL 17, Flyway, springdoc (Swagger), JUnit e Testcontainers.
+**Stack:** Java 21, Spring Boot 4.2, Spring Security (JWT), Spring Data JPA, PostgreSQL 17, Flyway, springdoc (Swagger), JUnit e Testcontainers.
 
 ## Como rodar
 
 Requisitos: JDK 21 e Docker em execução. O Maven vem pelo wrapper.
 
 ```bash
-cp .env.example .env          # opcional: os valores padrão já servem para uso local
+cp .env.example .env          # depois preencha JWT_SECRET
 docker compose up -d --wait
 ./mvnw spring-boot:run        # no Windows: .\mvnw.cmd spring-boot:run
 ```
 
 O banco usa a porta 5433 do computador, para não conflitar com um PostgreSQL já instalado na 5432. Para trocar, defina `POSTGRES_PORT` no `.env`.
 
-O Flyway cria a tabela e cadastra os 6 produtos iniciais na primeira execução.
+A aplicação não sobe sem `JWT_SECRET`. O `.env.example` mostra como gerar o valor.
+
+O Flyway cria as tabelas e cadastra os 6 produtos iniciais na primeira execução.
 
 | Endereço | Conteúdo |
 | --- | --- |
@@ -58,9 +60,39 @@ Para parar o banco, use `docker compose down`. Com `-v`, os dados também são a
 
 Retorna um produto no mesmo formato dos itens de `content`.
 
+### Autenticação
+
+| Endpoint | Corpo | Sucesso | Erros |
+| --- | --- | --- | --- |
+| `POST /api/auth/register` | `name`, `email`, `password` | 201 com a sessão | 400, 409 (e-mail já cadastrado) |
+| `POST /api/auth/login` | `email`, `password` | 200 com a sessão | 400, 401, 429 com `Retry-After` |
+| `POST /api/auth/refresh` | nenhum (usa o cookie) | 200 com a sessão | 401, 409 (renovação simultânea) |
+| `POST /api/auth/logout` | nenhum (usa o cookie) | 204 | nenhum |
+| `GET /api/me` | nenhum (usa `Authorization: Bearer`) | 200 com `id`, `name`, `email` | 401 |
+
+O nome tem até 100 caracteres. A senha tem no mínimo 8 caracteres e no máximo 72 bytes, o limite do BCrypt.
+
+```json
+{
+  "accessToken": "eyJ...",
+  "tokenType": "Bearer",
+  "expiresIn": 900,
+  "user": { "id": 1, "name": "Ana Souza", "email": "ana@example.com" }
+}
+```
+
+- **Access token:** JWT de 15 minutos, enviado em `Authorization: Bearer`. O cliente deve guardá-lo só em memória. Depois do logout ele continua válido até expirar.
+- **Refresh token:** fica no cookie `refresh_token` (`HttpOnly`, `Secure`, `SameSite=Strict`, path `/api/auth`). O banco guarda só o hash. A sessão dura 30 dias a partir do login.
+- **Rotação:** cada renovação troca o token. Usar um token já trocado encerra a sessão. A exceção são os 10 segundos após a troca: o token anterior recebe 409, sem token novo e sem encerrar a sessão, porque pode ser outra aba renovando ao mesmo tempo. O cliente deve esperar um instante e tentar de novo.
+- **Limite de login:** em 15 minutos, 5 falhas por IP e e-mail e 30 por IP. A contagem fica em memória e vale para uma única instância.
+- **Proxy:** `X-Forwarded-For` é ignorado por padrão. Atrás de um proxy confiável, defina `FORWARD_HEADERS_STRATEGY=web-server`; sem isso, todos os clientes contam como um único IP no limite de login. Proxies com IP público também precisam constar em `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES`.
+- **Origem:** não há CORS. O frontend deve acessar a API pela mesma origem, por proxy.
+
+O catálogo, o health e o Swagger são públicos; as demais rotas exigem login. Um access token inválido no cabeçalho recebe 401 mesmo em rotas públicas, exceto em `/api/auth`.
+
 ### Erros
 
-Os erros seguem o padrão Problem Details (RFC 9457), com `Content-Type: application/problem+json`. Parâmetros inválidos retornam 400 com a lista `errors`; produto inexistente retorna 404.
+Os erros seguem o padrão Problem Details (RFC 9457), com `Content-Type: application/problem+json`. Parâmetros inválidos retornam 400 com a lista `errors`; produto inexistente retorna 404. Os erros de autenticação (401) e de permissão (403) usam o mesmo formato.
 
 ```json
 {
@@ -74,7 +106,7 @@ Os erros seguem o padrão Problem Details (RFC 9457), com `Content-Type: applica
 ## Testes
 
 ```bash
-./mvnw test      # testes da camada web, sem Docker
+./mvnw test      # testes sem Docker
 ./mvnw verify    # todos, incluindo integração com PostgreSQL real (requer Docker)
 ```
 
@@ -82,6 +114,7 @@ Os erros seguem o padrão Problem Details (RFC 9457), com `Content-Type: applica
 
 ```
 src/main/java/com/luizshop/api
+├── auth      # cadastro, login, sessões e configuração de segurança
 ├── product   # catálogo: controller, service, repository, entidade e DTO
 └── shared    # paginação, erros e configuração do OpenAPI
 src/main/resources/db/migration   # migrations do Flyway

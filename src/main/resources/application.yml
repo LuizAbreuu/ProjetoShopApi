@@ -12,6 +12,21 @@ spring:
     hibernate:
       ddl-auto: validate
 
+server:
+  request:
+    header:
+      forwarded:
+        # X-Forwarded-For é ignorado, a menos que seja ligado explicitamente.
+        strategy: ${FORWARD_HEADERS_STRATEGY:none}
+
+auth:
+  jwt-secret: ${JWT_SECRET:}
+  access-token-ttl: 15m
+  refresh-token-ttl: 30d
+  # Prazo em que o token recém-trocado é tratado como chamada simultânea.
+  refresh-concurrency-window: 10s
+  refresh-cookie-secure: ${REFRESH_COOKIE_SECURE:true}
+
 management:
   endpoints:
     web:
