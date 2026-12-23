@@ -6,5 +6,5 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("auth")
 record AuthProperties(String jwtSecret, Duration accessTokenTtl, Duration refreshTokenTtl,
-		Duration refreshConcurrencyWindow, boolean refreshCookieSecure) {
+		Duration refreshConcurrencyWindow, boolean refreshCookieSecure, String originSecret) {
 }

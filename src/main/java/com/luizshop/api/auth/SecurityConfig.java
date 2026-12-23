@@ -32,7 +32,7 @@ class SecurityConfig {
 						"/api/auth/logout", "/api/webhooks/stripe")
 				.permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/products", "/api/products/*", "/actuator/health",
-						"/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**")
+						"/actuator/health/liveness", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**")
 				.permitAll()
 				.anyRequest()
 				.authenticated())

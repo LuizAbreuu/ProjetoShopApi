@@ -28,7 +28,7 @@ class AuthService {
 
 	private final RefreshSessionService refreshSessions;
 
-	private final LoginAttemptLimiter limiter;
+	private final AttemptLimiter limiter;
 
 	private final PasswordEncoder passwordEncoder;
 
@@ -41,7 +41,7 @@ class AuthService {
 	// Comparado quando o e-mail não existe, para que a resposta leve o mesmo tempo.
 	private final String unknownUserHash;
 
-	AuthService(UserRepository users, RefreshSessionService refreshSessions, LoginAttemptLimiter limiter,
+	AuthService(UserRepository users, RefreshSessionService refreshSessions, AttemptLimiter limiter,
 			PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder, AuthProperties properties, Clock clock) {
 		this.users = users;
 		this.refreshSessions = refreshSessions;
@@ -53,7 +53,8 @@ class AuthService {
 		this.unknownUserHash = passwordEncoder.encode("usuario-inexistente");
 	}
 
-	Session register(RegisterRequest request) {
+	Session register(RegisterRequest request, String ip) {
+		limiter.acquireRegistration(ip);
 		if (users.findByEmail(request.email()).isPresent()) {
 			throw emailTaken();
 		}

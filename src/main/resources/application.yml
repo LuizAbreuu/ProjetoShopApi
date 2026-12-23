@@ -13,6 +13,8 @@ spring:
       ddl-auto: validate
 
 server:
+  # O Render define a porta em PORT.
+  port: ${SERVER_PORT:${PORT:8080}}
   request:
     header:
       forwarded:
@@ -26,6 +28,8 @@ auth:
   # Prazo em que o token recém-trocado é tratado como chamada simultânea.
   refresh-concurrency-window: 10s
   refresh-cookie-secure: ${REFRESH_COOKIE_SECURE:true}
+  # Segredo que o site acrescenta às requisições. Sem ele, o IP informado pelo site é ignorado.
+  origin-secret: ${ORIGIN_SECRET:}
 
 payment:
   # Sem as duas chaves a aplicação sobe, mas criar pedidos responde 503.
@@ -37,6 +41,10 @@ orders:
   recovery-interval: 1m
 
 management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
   endpoints:
     web:
       exposure:

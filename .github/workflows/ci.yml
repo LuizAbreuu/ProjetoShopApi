@@ -20,3 +20,10 @@ jobs:
           java-version: 21
           cache: maven
       - run: ./mvnw --batch-mode verify
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build .

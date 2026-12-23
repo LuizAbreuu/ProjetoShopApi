@@ -14,15 +14,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 
-class LoginAttemptLimiterTests {
+class AttemptLimiterTests {
 
 	private final MutableClock clock = new MutableClock();
 
-	private final LoginAttemptLimiter limiter = new LoginAttemptLimiter(clock);
+	private final AttemptLimiter limiter = new AttemptLimiter(clock);
 
 	@Test
 	void blocksEmailUntilTheWindowEnds() {
-		attempt(LoginAttemptLimiter.MAX_PER_EMAIL, "ip", "a@x.com");
+		attempt(AttemptLimiter.MAX_PER_EMAIL, "ip", "a@x.com");
 
 		clock.now = clock.now.plus(Duration.ofMinutes(14));
 		assertBlocked("ip", "a@x.com", "60");
@@ -35,15 +35,27 @@ class LoginAttemptLimiterTests {
 
 	@Test
 	void blocksIpTryingManyEmails() {
-		for (int i = 0; i < LoginAttemptLimiter.MAX_PER_IP; i++) {
+		for (int i = 0; i < AttemptLimiter.MAX_PER_IP; i++) {
 			limiter.acquire("ip", i + "@x.com");
 		}
 		assertBlocked("ip", "novo@x.com", "900");
 	}
 
 	@Test
+	void limitsRegistrationsSeparatelyFromLogins() {
+		for (int i = 0; i < AttemptLimiter.MAX_REGISTRATIONS_PER_IP; i++) {
+			limiter.acquireRegistration("ip");
+		}
+
+		assertThatExceptionOfType(ApiException.class).isThrownBy(() -> limiter.acquireRegistration("ip"))
+			.satisfies(ex -> assertThat(ex.getHeaders().getFirst("Retry-After")).isEqualTo("900"));
+		assertThatNoException().isThrownBy(() -> limiter.acquireRegistration("outro"));
+		assertThatNoException().isThrownBy(() -> limiter.acquire("ip", "a@x.com"));
+	}
+
+	@Test
 	void successResetsEmailAndRefundsIp() {
-		for (int i = 0; i < LoginAttemptLimiter.MAX_PER_IP * 2; i++) {
+		for (int i = 0; i < AttemptLimiter.MAX_PER_IP * 2; i++) {
 			limiter.acquire("ip", "a@x.com");
 			limiter.succeeded("ip", "a@x.com");
 		}
@@ -52,10 +64,10 @@ class LoginAttemptLimiterTests {
 
 	@Test
 	void keepsBoundedSize() {
-		for (int i = 0; i < LoginAttemptLimiter.MAX_ENTRIES; i++) {
+		for (int i = 0; i < AttemptLimiter.MAX_ENTRIES; i++) {
 			limiter.acquire("ip" + i, "a@x.com");
 		}
-		assertThat(limiter.size()).isEqualTo(LoginAttemptLimiter.MAX_ENTRIES);
+		assertThat(limiter.size()).isEqualTo(AttemptLimiter.MAX_ENTRIES);
 	}
 
 	private void attempt(int times, String ip, String email) {

@@ -38,11 +38,15 @@ class AuthController {
 
 	private final AuthProperties properties;
 
+	private final ClientIpResolver clientIp;
+
 	private final Clock clock;
 
-	AuthController(AuthService service, AuthProperties properties, Clock clock) {
+	AuthController(AuthService service, AuthProperties properties, ClientIpResolver clientIp,
+			Clock clock) {
 		this.service = service;
 		this.properties = properties;
+		this.clientIp = clientIp;
 		this.clock = clock;
 	}
 
@@ -56,8 +60,11 @@ class AuthController {
 	@ApiResponse(responseCode = "409", description = "E-mail já cadastrado",
 			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
 					schema = @Schema(implementation = ProblemDetail.class)))
-	ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
-		return respond(HttpStatus.CREATED, service.register(request));
+	@ApiResponse(responseCode = "429", description = "Muitas tentativas; veja o cabeçalho Retry-After",
+			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+					schema = @Schema(implementation = ProblemDetail.class)))
+	ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
+		return respond(HttpStatus.CREATED, service.register(request, clientIp.resolve(http)));
 	}
 
 	@PostMapping(path = "/login", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -74,7 +81,7 @@ class AuthController {
 			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
 					schema = @Schema(implementation = ProblemDetail.class)))
 	ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-		return respond(HttpStatus.OK, service.login(request, http.getRemoteAddr()));
+		return respond(HttpStatus.OK, service.login(request, clientIp.resolve(http)));
 	}
 
 	@PostMapping(path = "/refresh", produces = MediaType.APPLICATION_JSON_VALUE)
