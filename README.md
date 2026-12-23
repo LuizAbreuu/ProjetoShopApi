@@ -1,8 +1,8 @@
 # LuizShop API
 
-API REST do e-commerce LuizShop. Nesta etapa ela oferece o catálogo de produtos e a autenticação de usuários.
+API REST do e-commerce LuizShop. Ela oferece catálogo de produtos, autenticação de usuários e pedidos com pagamento pelo Stripe em modo de teste.
 
-**Stack:** Java 21, Spring Boot 4.2, Spring Security (JWT), Spring Data JPA, PostgreSQL 17, Flyway, springdoc (Swagger), JUnit e Testcontainers.
+**Stack:** Java 21, Spring Boot 4.2, Spring Security (JWT), Spring Data JPA, PostgreSQL 17, Flyway, Stripe Checkout, springdoc (Swagger), JUnit e Testcontainers.
 
 ## Como rodar
 
@@ -88,7 +88,63 @@ O nome tem até 100 caracteres. A senha tem no mínimo 8 caracteres e no máximo
 - **Proxy:** `X-Forwarded-For` é ignorado por padrão. Atrás de um proxy confiável, defina `FORWARD_HEADERS_STRATEGY=web-server`; sem isso, todos os clientes contam como um único IP no limite de login. Proxies com IP público também precisam constar em `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES`.
 - **Origem:** não há CORS. O frontend deve acessar a API pela mesma origem, por proxy.
 
-O catálogo, o health e o Swagger são públicos; as demais rotas exigem login. Um access token inválido no cabeçalho recebe 401 mesmo em rotas públicas, exceto em `/api/auth`.
+O catálogo, o health, o Swagger e o webhook do Stripe são públicos; as demais rotas exigem login. Um access token inválido no cabeçalho recebe 401 mesmo em rotas públicas, exceto em `/api/auth`.
+
+### Pedidos
+
+Todas as rotas exigem `Authorization: Bearer`.
+
+| Endpoint | Sucesso | Erros |
+| --- | --- | --- |
+| `POST /api/orders` | 201, ou 200 se a mesma `Idempotency-Key` já criou o pedido | 400, 404 (produto), 409, 422, 502, 503 |
+| `GET /api/orders?page=0&size=12` | 200, do mais recente ao mais antigo | 400 |
+| `GET /api/orders/{id}` | 200 | 404 (inexistente ou de outro usuário) |
+
+O corpo leva só os produtos e as quantidades. Nome, preço e total vêm sempre do banco. São até 50 itens por pedido e 10 unidades por produto; itens repetidos são somados.
+
+```json
+{ "items": [{ "productId": 3, "quantity": 2 }] }
+```
+
+```json
+{
+  "id": 1,
+  "status": "PENDING",
+  "total": 399.98,
+  "items": [
+    { "productId": 3, "title": "Teclado Mecânico Gamer HyperX Alloy", "unitPrice": 199.99, "quantity": 2, "subtotal": 399.98 }
+  ],
+  "createdAt": "2026-12-23T14:16:25Z",
+  "paidAt": null,
+  "checkoutUrl": "https://checkout.stripe.com/...",
+  "checkoutExpiresAt": "2026-12-23T14:51:25Z",
+  "paymentIssue": null
+}
+```
+
+- **Status:** `PENDING`, `PAID` ou `CANCELED`. O estoque é reservado na criação e devolvido no cancelamento.
+- **`checkoutUrl`:** página de pagamento, presente só enquanto o pedido pode ser pago (35 minutos).
+- **`Idempotency-Key`:** opcional, mas recomendada. Gere um valor por tentativa de compra e repita-o ao tentar de novo. A mesma chave com outros itens recebe 422.
+- **409:** `Estoque insuficiente` traz `productId`; `Pedido em processamento` traz `Retry-After` e pede nova tentativa com a mesma chave.
+- **502:** o Stripe falhou, o pedido foi cancelado e o estoque, devolvido. A mesma chave pode ser usada de novo.
+- **`paymentIssue`:** um pagamento recebido precisa de análise manual e possível reembolso no Stripe. `PAID_AFTER_CANCELLATION` indica pagamento de pedido já cancelado; `PAYMENT_MISMATCH`, valor, moeda ou sessão diferentes. O caso também gera um erro no log, e os dados ficam em `payment_events`.
+
+### Pagamento com Stripe
+
+A aplicação só aceita chaves de teste. Sem as chaves ela sobe normalmente, e criar pedidos responde 503.
+
+1. No Dashboard do Stripe, em modo de teste, copie a chave secreta para `STRIPE_SECRET_KEY` no `.env`.
+2. Com a [Stripe CLI](https://docs.stripe.com/stripe-cli), encaminhe os eventos para a API:
+
+   ```bash
+   stripe listen --events checkout.session.completed,checkout.session.expired --forward-to localhost:8080/api/webhooks/stripe
+   ```
+
+3. Copie o segredo mostrado (`whsec_...`) para `STRIPE_WEBHOOK_SECRET` e reinicie a aplicação.
+
+Depois do pagamento, o Stripe envia o cliente para `FRONTEND_URL/orders/{id}?checkout=success`, ou `?checkout=canceled` se ele desistir. Esse retorno não confirma nada: só o webhook assinado marca o pedido como pago, e isso pode levar alguns segundos.
+
+A cada minuto a aplicação cancela pedidos que ficaram sem página de pagamento por uma queda e consulta no Stripe os que expiraram sem aviso.
 
 ### Erros
 
@@ -115,6 +171,8 @@ Os erros seguem o padrão Problem Details (RFC 9457), com `Content-Type: applica
 ```
 src/main/java/com/luizshop/api
 ├── auth      # cadastro, login, sessões e configuração de segurança
+├── order     # pedidos, reserva de estoque e recuperação de pendentes
+├── payment   # integração com o Stripe e webhook
 ├── product   # catálogo: controller, service, repository, entidade e DTO
 └── shared    # paginação, erros e configuração do OpenAPI
 src/main/resources/db/migration   # migrations do Flyway
