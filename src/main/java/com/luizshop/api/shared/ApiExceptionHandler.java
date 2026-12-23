@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -63,7 +64,9 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			.stream()
 			.flatMap(result -> result.getResolvableErrors()
 				.stream()
-				.map(error -> new InvalidParameter(result.getMethodParameter().getParameterName(),
+				.map(error -> new InvalidParameter(
+						error instanceof FieldError field ? field.getField()
+								: result.getMethodParameter().getParameterName(),
 						error.getDefaultMessage())))
 			.toList();
 		return handleExceptionInternal(ex, invalidParameters(errors), headers, status, request);

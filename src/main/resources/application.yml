@@ -27,6 +27,15 @@ auth:
   refresh-concurrency-window: 10s
   refresh-cookie-secure: ${REFRESH_COOKIE_SECURE:true}
 
+payment:
+  # Sem as duas chaves a aplicação sobe, mas criar pedidos responde 503.
+  stripe-secret-key: ${STRIPE_SECRET_KEY:}
+  stripe-webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+
+orders:
+  recovery-interval: 1m
+
 management:
   endpoints:
     web:
