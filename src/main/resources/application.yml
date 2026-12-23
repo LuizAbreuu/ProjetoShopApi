@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: luizshop-api
+  config:
+    import: "optional:file:.env[.properties]"
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5433}/${POSTGRES_DB:luizshop}}
+    username: ${POSTGRES_USER:luizshop}
+    password: ${POSTGRES_PASSWORD:luizshop}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
