@@ -1,0 +1,3 @@
+# Complementa o application.yml principal. Segredo usado apenas nos testes.
+auth:
+  jwt-secret: c29tZW50ZS1wYXJhLXRlc3Rlcy1uYW8tdXNlLWVtLXByb2R1Y2Fv
