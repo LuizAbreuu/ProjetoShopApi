@@ -85,7 +85,7 @@ O nome tem até 100 caracteres. A senha tem no mínimo 8 caracteres e no máximo
 - **Refresh token:** fica no cookie `refresh_token` (`HttpOnly`, `Secure`, `SameSite=Strict`, path `/api/auth`). O banco guarda só o hash. A sessão dura 30 dias a partir do login.
 - **Rotação:** cada renovação troca o token. Usar um token já trocado encerra a sessão. A exceção são os 10 segundos após a troca: o token anterior recebe 409, sem token novo e sem encerrar a sessão, porque pode ser outra aba renovando ao mesmo tempo. O cliente deve esperar um instante e tentar de novo.
 - **Limites:** em 15 minutos, 5 falhas de login por IP e e-mail, 30 falhas por IP e 10 cadastros por IP. A contagem fica em memória e vale para uma única instância.
-- **IP do visitante:** `X-Forwarded-For` pode ser forjado, então só vale quando a requisição traz em `X-Origin-Secret` o valor de `ORIGIN_SECRET`, que o site publicado acrescenta. Nos demais casos, conta o IP da conexão.
+- **IP do visitante:** `X-Forwarded-For` pode ser forjado, então só vale quando a requisição traz em `X-Origin-Secret` o valor de `ORIGIN_SECRET`, que o site publicado acrescenta. Com o segredo configurado, quem chama a API sem passar pelo site divide um único limite. Sem ele, conta o IP da conexão.
 - **Origem:** não há CORS. O frontend deve acessar a API pela mesma origem, por proxy.
 
 O catálogo, o health, o Swagger e o webhook do Stripe são públicos; as demais rotas exigem login. Um access token inválido no cabeçalho recebe 401 mesmo em rotas públicas, exceto em `/api/auth`.
