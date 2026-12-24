@@ -25,11 +25,12 @@ class ClientIpResolverTests {
 	}
 
 	@Test
-	void ignoresForwardedAddressWithoutTheRightSecret() {
-		assertThat(resolver("segredo").resolve(request)).isEqualTo("10.0.0.1");
+	void sharesOneLimitAmongRequestsThatBypassTheSite() {
+		assertThat(resolver("segredo").resolve(request)).isEqualTo(ClientIpResolver.DIRECT_ACCESS);
 
 		request.addHeader(ClientIpResolver.SECRET_HEADER, "errado");
-		assertThat(resolver("segredo").resolve(request)).isEqualTo("10.0.0.1");
+		request.setRemoteAddr("10.0.0.2");
+		assertThat(resolver("segredo").resolve(request)).isEqualTo(ClientIpResolver.DIRECT_ACCESS);
 	}
 
 	@Test
