@@ -1,8 +1,38 @@
 # LuizShop API
 
+[![CI](https://github.com/LuizAbreuu/ProjetoShopApi/actions/workflows/ci.yml/badge.svg)](https://github.com/LuizAbreuu/ProjetoShopApi/actions/workflows/ci.yml)
+
 API REST do e-commerce LuizShop. Ela oferece catálogo de produtos, autenticação de usuários e pedidos com pagamento pelo Stripe em modo de teste.
 
 **Stack:** Java 21, Spring Boot 4.2, Spring Security (JWT), Spring Data JPA, PostgreSQL 17, Flyway, Stripe Checkout, springdoc (Swagger), JUnit e Testcontainers.
+
+**[Abrir a loja](https://projeto-shop.vercel.app)** · [Swagger da API publicada](https://luizshop-api.onrender.com/swagger-ui.html) · [Repositório do site](https://github.com/LuizAbreuu/ProjetoShop)
+
+Para testar a compra, crie uma conta na loja e pague com o cartão de teste `4242 4242 4242 4242`, qualquer validade futura e qualquer CVC. A API usa um plano gratuito e dorme sem acessos, então a primeira resposta pode levar cerca de um minuto.
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+    N[Navegador] --> V["Vercel<br>React"]
+    V -- "/api/*" --> R["Render<br>Spring Boot"]
+    R --> B[("Neon<br>PostgreSQL")]
+    N -- pagamento --> S["Stripe<br>modo de teste"]
+    S -- webhook assinado --> R
+```
+
+## Decisões técnicas
+
+| Decisão | Motivo |
+| --- | --- |
+| Preço e total calculados no servidor | O cliente envia só produtos e quantidades, então não consegue alterar o valor cobrado. |
+| Estoque reservado ao criar o pedido, com atualização condicional | Duas compras simultâneas da última unidade não vendem o mesmo item. O cancelamento devolve o estoque. |
+| Só o webhook assinado marca o pedido como pago | A página de retorno do Stripe pode ser aberta por qualquer pessoa. |
+| Eventos do Stripe registrados pelo ID | O Stripe pode enviar o mesmo aviso mais de uma vez, e a repetição não tem efeito. |
+| Refresh token com rotação, guardado só como hash | Um token roubado e reutilizado encerra a sessão, e quem ler o banco não consegue usá-lo. |
+| Pedido de outro usuário responde 404 | Não revela que o pedido existe. |
+| Limites de tentativas por IP, com origem verificada | O cabeçalho com o IP pode ser forjado, então só vale quando vem do site. |
+| Testes de integração com PostgreSQL real | Travas, restrições e migrations são testadas no mesmo banco usado em produção. |
 
 ## Como rodar
 
